@@ -1,0 +1,49 @@
+services:
+  ros:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        USER_UID: "${USER_UID:-1000}"
+        USER_GID: "${USER_GID:-1000}"
+    image: ros1-noetic:dev
+    container_name: ros1-noetic
+    hostname: ros1-noetic
+
+    # ROS1 은 임의 포트를 열기 때문에 host 네트워크가 가장 편하다.
+    # (이렇게 하면 ports: 매핑 불필요, 다중 노드 통신이 그대로 동작)
+    network_mode: host
+    ipc: host
+    pid: host
+
+    # SocketCAN: ip link set can0 up 등 CAN 인터페이스 설정에 필요
+    cap_add:
+      - NET_ADMIN
+
+    environment:
+      # --- X11 GUI ---
+      - DISPLAY=${DISPLAY}
+      - QT_X11_NO_MITSHM=1
+      - XDG_RUNTIME_DIR=/tmp/runtime-ros
+      # --- ROS 네트워크 ---
+      - ROS_MASTER_URI=${ROS_MASTER_URI:-http://localhost:11311}
+      - ROS_IP=${ROS_IP:-}
+      - ROS_HOSTNAME=${ROS_HOSTNAME:-}
+
+    volumes:
+      # X11 소켓
+      - /tmp/.X11-unix:/tmp/.X11-unix:rw
+      - ${XAUTHORITY:-$HOME/.Xauthority}:/home/ros/.Xauthority:rw
+      # 로컬 워크스페이스 바인드 마운트 (컨테이너를 지워도 소스는 유지됨)
+      - ./catkin_ws:/catkin_ws
+      # 시간대 동기화 (ROS 로그 timestamp 정렬에 도움)
+      - /etc/localtime:/etc/localtime:ro
+
+    devices:
+      # Intel/AMD iGPU 가속 (없으면 소프트웨어 렌더링으로 fall-back)
+      - /dev/dri:/dev/dri
+
+    stdin_open: true
+    tty: true
+    restart: "no"
+    command: bash
