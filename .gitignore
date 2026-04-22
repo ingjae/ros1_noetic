@@ -5,3 +5,11 @@ catkin_ws/logs/
 catkin_ws/install/
 *.swp
 .DS_Store
+.vscode/browse.vc.db
+.vscode/browse.vc.db-shm
+.vscode/browse.vc.db-wal
+.vscode/c_cpp_properties.json
+.gitignore
+.vscode/settings.json
+catkin_ws/.catkin_workspace
+catkin_ws/src/CMakeLists.txt

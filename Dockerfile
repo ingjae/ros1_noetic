@@ -18,7 +18,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         sudo git vim nano less tmux curl wget \
         iputils-ping iproute2 net-tools dnsutils \
         build-essential \
-        python3-pip python3-catkin-tools \
+        python3-pip python3-catkin-tools python3-tk \
         python3-rosdep python3-rosinstall python3-rosinstall-generator python3-wstool \
         ros-noetic-rqt \
         ros-noetic-rqt-common-plugins \
