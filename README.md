@@ -39,6 +39,10 @@ ros1_noetic/
 | GUI | X11 소켓 + `DISPLAY` + `xhost +local:root` | X11 세션에서 바로 동작 |
 | GPU | `/dev/dri` 바인드 | Intel/AMD iGPU 가속. NVIDIA 는 `--gpus all` 로 대체 |
 | 사용자 | 호스트와 동일한 UID/GID | 바인드 마운트한 `catkin_ws` 가 root 소유 방지 |
+| `shm_size: 1gb` | `/dev/shm` 확장 | Chromium/NW.js 기반 GUI (flexbe_app 등) 가 기본 64MB 에서 멈춤 |
+| Audio | `/run/user/<UID>/pulse` 마운트 + `PULSE_SERVER` | PulseAudio/PipeWire-pulse 호스트 소켓 공유로 컨테이너 안에서도 소리 재생 |
+| DBus | `dbus-x11` 설치 + 세션 자동 기동 | Chromium 계열의 `StartServiceByName` 블로킹 제거 |
+| GPU 그룹 | entrypoint 런타임 GID 동기화 | 호스트 `video/render` GID 가 컨테이너와 다를 때 `/dev/dri` 접근 복구 |
 
 ---
 
@@ -198,7 +202,27 @@ plotjuggler
 
 ---
 
-## 7. 워크스페이스 빌드 (커스텀 메시지 / 노드)
+## 7. bashrc 내장 alias / 함수
+
+컨테이너 진입 시 자동으로 source 되는 `.bashrc` 에 ROS1 작업용 단축이 들어있다.
+
+| 명령 | 하는 일 |
+|------|--------|
+| `ll` / `la` | `ls -alhF` / `ls -A` |
+| `cw` | `cd /catkin_ws` |
+| `cs` | `cd /catkin_ws/src` |
+| `cm` | `cd /catkin_ws && catkin_make` |
+| `cst` | `source /catkin_ws/devel/setup.bash` (워크스페이스 빌드 후 현재 쉘에 반영) |
+| `sros` | `source /opt/ros/noetic/setup.bash` |
+| `rosclean_log` | `rosclean purge -y` — `~/.ros/log` 비우기 |
+| `rmbuild` | `/catkin_ws/{build,devel,logs,install}` 전부 삭제 (clean build) |
+| `rosenv` | 현재 `ROS_MASTER_URI` / `ROS_IP` / `ROS_HOSTNAME` / `ROS_PACKAGE_PATH` 요약 출력 |
+
+> 새 alias 를 추가하려면 `Dockerfile` 의 bashrc heredoc 블록에 한 줄 추가 후 `./scripts/build.sh` 로 재빌드.
+
+---
+
+## 8. 워크스페이스 빌드 (커스텀 메시지 / 노드)
 
 로봇이 자체 msg/srv 를 쓰거나, CAN 위에 자체 노드를 올릴 때:
 
@@ -215,7 +239,7 @@ source devel/setup.bash
 
 ---
 
-## 8. 네트워크 점검 (원격 모드)
+## 9. 네트워크 점검 (원격 모드)
 
 ```bash
 ./scripts/check_network.sh
@@ -227,7 +251,7 @@ source devel/setup.bash
 
 ---
 
-## 9. 트러블슈팅
+## 10. 트러블슈팅
 
 ### SocketCAN 관련
 
@@ -271,9 +295,24 @@ source devel/setup.bash
 **rqt "No plugins loaded"**
 - `rm -rf ~/.config/ros.org/rqt_gui.ini` 로 초기화.
 
+**flexbe_app / 기타 Electron·NW.js 앱이 창은 뜨는데 멈춘다**
+- `shm_size: "1gb"` 이 적용됐는지 확인 (`docker inspect ros1-noetic | grep ShmSize`). 기본 64MB 로는 Chromium IPC 가 고갈돼 멈춘다.
+- entrypoint 진입 배너의 `DRI groups` 가 비어있지 않은지 확인. 비었다면 `/dev/dri` 바인드가 빠진 것.
+- `DBUS session` 주소가 `unset` 이면 `dbus-x11` 미설치.
+
+**libGL/MESA error: `failed to open /dev/dri/card1: Permission denied`**
+- 호스트 `video`/`render` GID 와 컨테이너 GID 가 달라서 발생. 이미지 재빌드 후 컨테이너 재기동하면 entrypoint 가 자동으로 그룹을 맞춰준다.
+- 배너의 `DRI groups` 줄에 `dri_<숫자>` 형태로 추가돼 있어야 정상.
+
+**MESA: `Driver does not support the 0x7d45 PCI ID`**
+- iGPU 가 너무 최신이라 Ubuntu 20.04 의 mesa 드라이버가 인식 못함. 소프트웨어 렌더링으로 fall-back 되므로 기능상 문제는 없음. 무시.
+
+**컨테이너에서 소리가 안 난다**
+- 호스트 `/run/user/$UID/pulse/native` 소켓이 존재하는지 확인. 없으면 호스트가 PipeWire 만 쓰는 중 → `pipewire-pulse` 패키지 설치 필요.
+
 ---
 
-## 10. 참고: ROS 네트워크 / SocketCAN 요약
+## 11. 참고: ROS 네트워크 / SocketCAN 요약
 
 **ROS1 네트워크** — 모든 노드가 세 가지를 공유해야 한다:
 1. 같은 `ROS_MASTER_URI`

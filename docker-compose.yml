@@ -20,11 +20,17 @@ services:
     cap_add:
       - NET_ADMIN
 
+    # Chromium / NW.js (flexbe_app) 가 /dev/shm 으로 IPC 를 하는데
+    # Docker 기본값 64MB 는 앱을 멈추게 한다. 1GB 로 확장.
+    shm_size: "1gb"
+
     environment:
       # --- X11 GUI ---
       - DISPLAY=${DISPLAY}
       - QT_X11_NO_MITSHM=1
       - XDG_RUNTIME_DIR=/tmp/runtime-ros
+      # --- Audio (PulseAudio / PipeWire-pulse 호스트 소켓 재사용) ---
+      - PULSE_SERVER=unix:/run/user/${USER_UID:-1000}/pulse/native
       # --- ROS 네트워크 ---
       - ROS_MASTER_URI=${ROS_MASTER_URI:-http://localhost:11311}
       - ROS_IP=${ROS_IP:-}
@@ -34,6 +40,8 @@ services:
       # X11 소켓
       - /tmp/.X11-unix:/tmp/.X11-unix:rw
       - ${XAUTHORITY:-$HOME/.Xauthority}:/home/ros/.Xauthority:rw
+      # PulseAudio 소켓 (없으면 음성 없이 조용히 실패)
+      - /run/user/${USER_UID:-1000}/pulse:/run/user/${USER_UID:-1000}/pulse:rw
       # 로컬 워크스페이스 바인드 마운트 (컨테이너를 지워도 소스는 유지됨)
       - ./catkin_ws:/catkin_ws
       # 시간대 동기화 (ROS 로그 timestamp 정렬에 도움)
@@ -41,6 +49,8 @@ services:
 
     devices:
       # Intel/AMD iGPU 가속 (없으면 소프트웨어 렌더링으로 fall-back)
+      # 호스트 video/render GID 와 컨테이너 GID 가 다른 경우
+      # entrypoint.sh 가 런타임에 그룹을 만들어 user 를 집어넣는다.
       - /dev/dri:/dev/dri
 
     stdin_open: true
